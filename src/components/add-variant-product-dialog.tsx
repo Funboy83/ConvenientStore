@@ -141,14 +141,21 @@ export function AddVariantProductDialog({
         attributeValue: value
       }));
 
+      // Find the parent group ID (the actual parent, not a sibling variant)
+      // If parentProduct has parentProductId, use that; otherwise parentProduct itself is the parent
+      const actualParentId = parentProduct.parentProductId || parentProduct.id;
+
       // Create variant product with own stock and pricing
       const variantData: any = {
         name: variantName,
         barcode: barcode || parentProduct.barcode || '', // Inherit or use different barcode
         attributes: attributesArray, // Store selected attribute combination
+        parentProductId: actualParentId, // Link to the parent group
+        isParentProduct: false, // This is a variant, not a parent
         costPrice: parseFloat(costPrice) || 0,
         sellingPrice: parseFloat(sellingPrice) || 0,
         onHand: parseInt(onHand) || 0,
+        forSale: true, // Variants can be sold
         isActive: true,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

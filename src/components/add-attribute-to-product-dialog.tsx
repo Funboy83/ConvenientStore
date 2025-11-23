@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PlusCircle, Trash2 } from 'lucide-react';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc, updateDoc, addDoc } from 'firebase/firestore';
 import { AddAttributeDialog } from './add-attribute-dialog';
 import { useToast } from '@/hooks/use-toast';
 
@@ -103,30 +103,53 @@ export function AddAttributeToProductDialog({
     }
 
     try {
-      const productRef = doc(firestore, 'products', product.id);
+      const productsRef = collection(firestore, 'products');
       
-      // Get the first attribute to append to product name
+      // Step 1: Create a parent product (virtual grouping only, not sellable)
+      const parentProductData = {
+        name: product.name, // Keep original name without suffix
+        isParentProduct: true, // Mark as parent for grouping
+        forSale: false, // Cannot be sold
+        barcode: product.barcode || '',
+        category: product.category || '',
+        brand: product.brand || '',
+        image: product.image || '',
+        imageUrl: product.imageUrl || '',
+        imageHint: product.imageHint || '',
+        description: product.description || '',
+        attributes: attributePairs, // Store attribute definitions
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      
+      const parentDocRef = await addDoc(productsRef, parentProductData);
+      const parentId = parentDocRef.id;
+      
+      // Step 2: Update original product to become first variant
+      const productRef = doc(firestore, 'products', product.id);
       const firstAttribute = attributePairs[0];
       const newName = `${product.name} - ${firstAttribute.value}`;
       
-      // Rename product and add attributes array (keeps all existing data: stock, price, etc.)
       await updateDoc(productRef, {
         name: newName,
         attributes: attributePairs,
+        parentProductId: parentId, // Link to parent
+        isParentProduct: false, // This is a variant, not a parent
+        updatedAt: new Date().toISOString(),
       });
 
       toast({
-        title: 'Product Updated',
-        description: `Product renamed to "${newName}" with attributes added.`,
+        title: 'Product Group Created',
+        description: `Parent group "${product.name}" created with first variant "${newName}".`,
       });
       
       onOpenChange(false);
     } catch (error: any) {
-      console.error('Error updating product:', error);
+      console.error('Error creating product group:', error);
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: error.message || 'Failed to update product.',
+        description: error.message || 'Failed to create product group.',
       });
     }
   };

@@ -39,21 +39,56 @@ export function EditProductImageDialog({
   }, [open, currentImageUrl]);
 
   const convertGsToHttps = (url: string): string => {
+    if (!url || !url.trim()) return '';
+    
+    const trimmedUrl = url.trim();
+    
+    // If it's already a full HTTPS URL with firebasestorage.googleapis.com, return as is
+    if (trimmedUrl.startsWith('https://firebasestorage.googleapis.com/')) {
+      return trimmedUrl;
+    }
+    
+    // If it's the new direct storage URL format (https://storage.googleapis.com)
+    if (trimmedUrl.startsWith('https://storage.googleapis.com/')) {
+      return trimmedUrl;
+    }
+    
     // Convert gs:// URL to HTTPS URL
-    if (url.startsWith('gs://')) {
-      // Extract bucket and path from gs://bucket/path
+    if (trimmedUrl.startsWith('gs://')) {
       const gsPattern = /^gs:\/\/([^\/]+)\/(.+)$/;
-      const match = url.match(gsPattern);
+      const match = trimmedUrl.match(gsPattern);
       
       if (match) {
         const bucket = match[1];
         const filePath = match[2];
-        // Encode the file path
-        const encodedPath = encodeURIComponent(filePath);
+        // Encode each path segment separately to handle spaces and special chars
+        const pathSegments = filePath.split('/').map(segment => encodeURIComponent(segment));
+        const encodedPath = pathSegments.join('%2F');
         return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedPath}?alt=media`;
       }
     }
-    return url;
+    
+    // If it looks like a partial path, try to fix it
+    if (trimmedUrl.includes('ebasestorage.app/') || trimmedUrl.includes('firebasestorage.app/')) {
+      const pathMatch = trimmedUrl.match(/(?:ebasestorage|firebasestorage)\.app\/(.+)$/);
+      if (pathMatch) {
+        const filePath = pathMatch[1];
+        const bucket = 'studio-5302783866-e8cbe.firebasestorage.app';
+        const pathSegments = filePath.split('/').map(segment => encodeURIComponent(segment));
+        const encodedPath = pathSegments.join('%2F');
+        return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedPath}?alt=media`;
+      }
+    }
+    
+    // If it's just a filename or path, construct full URL with default bucket
+    if (!trimmedUrl.includes('://') && !trimmedUrl.includes('firebasestorage')) {
+      const bucket = 'studio-5302783866-e8cbe.firebasestorage.app';
+      const pathSegments = trimmedUrl.split('/').map(segment => encodeURIComponent(segment));
+      const encodedPath = pathSegments.join('%2F');
+      return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedPath}?alt=media`;
+    }
+    
+    return trimmedUrl;
   };
 
   const handleSave = () => {
@@ -108,8 +143,8 @@ export function EditProductImageDialog({
             </Label>
             <Input
               id="imageUrl"
-              type="url"
-              placeholder="gs://... or https://firebasestorage.googleapis.com/..."
+              type="text"
+              placeholder="Enter filename or full URL..."
               value={imageUrl}
               onChange={(e) => {
                 setImageUrl(e.target.value);
@@ -117,12 +152,19 @@ export function EditProductImageDialog({
               }}
               className="font-mono text-sm"
             />
-            <p className="text-xs text-muted-foreground">
-              Paste the Firebase Storage URL (gs:// or https://) for your product image
-            </p>
-            {imageUrl.startsWith('gs://') && (
-              <div className="text-xs bg-blue-50 text-blue-700 p-2 rounded border border-blue-200">
-                ✓ Will convert to: {convertGsToHttps(imageUrl).substring(0, 60)}...
+            <div className="text-xs space-y-1">
+              <p className="text-muted-foreground font-semibold">✅ RECOMMENDED: Use Firebase Download URL</p>
+              <p className="text-blue-600">1. In Firebase Console, click your file</p>
+              <p className="text-blue-600">2. Click the download icon or "Get Download URL"</p>
+              <p className="text-blue-600">3. Paste the full URL (includes access token)</p>
+              <p className="text-muted-foreground mt-2">Or enter:</p>
+              <p className="text-muted-foreground">• Filename: <code className="bg-muted px-1 rounded">image.jpg</code></p>
+              <p className="text-muted-foreground">• gs:// path: <code className="bg-muted px-1 rounded">gs://bucket/file.jpg</code></p>
+            </div>
+            {imageUrl && imageUrl.trim() && (
+              <div className="text-xs bg-blue-50 text-blue-700 p-2 rounded border border-blue-200 break-all">
+                <strong>Preview URL:</strong><br/>
+                {convertGsToHttps(imageUrl).substring(0, 80)}...
               </div>
             )}
           </div>

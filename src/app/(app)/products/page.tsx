@@ -154,50 +154,38 @@ export default function ProductsPage() {
 
   const { data: products, isLoading } = useCollection(productsQuery);
 
-  // Organize products - Group by name pattern (base name before " - ")
+  // Organize products - Group by parentProductId or standalone products
   const organizedProducts = () => {
     if (!products) return [];
     
-    // Extract base name from product name
-    const getBaseName = (name: string) => {
-      const lastDashIndex = name.lastIndexOf(' - ');
-      return lastDashIndex > 0 ? name.substring(0, lastDashIndex) : name;
-    };
-
-    // Group products by base name
-    const groupsMap = new Map<string, any[]>();
-    products.forEach((product: any) => {
-      const baseName = getBaseName(product.name);
-      if (!groupsMap.has(baseName)) {
-        groupsMap.set(baseName, []);
-      }
-      groupsMap.get(baseName)!.push(product);
-    });
-
-    // Convert to organized structure
+    // Separate parent products and variant products
+    const parentProducts = products.filter((p: any) => p.isParentProduct === true);
+    const variantProducts = products.filter((p: any) => p.parentProductId);
+    const standaloneProducts = products.filter((p: any) => !p.isParentProduct && !p.parentProductId);
+    
     const organized: any[] = [];
-    groupsMap.forEach((groupProducts, baseName) => {
-      if (groupProducts.length === 1) {
-        // Single product, no grouping needed
-        organized.push({
-          ...groupProducts[0],
-          isParent: false,
-          variantCount: 0,
-          children: []
-        });
-      } else {
-        // Multiple products with same base name - show first as parent with rest as children
-        const [firstProduct, ...restProducts] = groupProducts;
-        organized.push({
-          ...firstProduct,
-          isParent: true,
-          variantCount: restProducts.length,
-          children: restProducts,
-          baseName: baseName
-        });
-      }
+    
+    // Add parent products with their variants
+    parentProducts.forEach((parent: any) => {
+      const children = variantProducts.filter((v: any) => v.parentProductId === parent.id);
+      organized.push({
+        ...parent,
+        isParent: true,
+        variantCount: children.length,
+        children: children,
+      });
     });
-
+    
+    // Add standalone products (no parent, no variants)
+    standaloneProducts.forEach((product: any) => {
+      organized.push({
+        ...product,
+        isParent: false,
+        variantCount: 0,
+        children: [],
+      });
+    });
+    
     return organized;
   };
 
@@ -495,11 +483,16 @@ export default function ProductsPage() {
                               </button>
                             )}
                             <span>
-                              {hasVariants && `(${product.variantCount + 1}) `}{product.name}
+                              {hasVariants && `📁 `}{product.name}{hasVariants && ` (${product.variantCount})`}
                             </span>
                             {product.isActive === false && (
                               <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-medium">
                                 Inactive
+                              </span>
+                            )}
+                            {product.isParentProduct && (
+                              <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
+                                Group
                               </span>
                             )}
                           </div>
@@ -778,7 +771,7 @@ export default function ProductsPage() {
                                 {product.name?.charAt(0) || '?'}
                               </div>
                             )}
-                            <span className="text-blue-600">{product.productNumber || product.id.slice(0, 8)}</span>
+                            <span className="text-blue-600">GROUP</span>
                           </div>
                           <div className="col-span-9 flex items-center gap-2">
                             <button
@@ -787,7 +780,7 @@ export default function ProductsPage() {
                             >
                               ▼
                             </button>
-                            <span className="font-medium">({product.variantCount + 1}) {product.name}</span>
+                            <span className="font-medium">📁 {product.name} ({product.variantCount} variants)</span>
                           </div>
                         </div>
                       </div>

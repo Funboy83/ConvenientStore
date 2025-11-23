@@ -85,6 +85,8 @@ export function AddProductDialog({ open, onOpenChange, editMode = false, product
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
   const [isAddBrandOpen, setIsAddBrandOpen] = useState(false);
   const [isSetupUnitsAttributesOpen, setIsSetupUnitsAttributesOpen] = useState(false);
+  const [imageUrl, setImageUrl] = useState('');
+  const [showImageInput, setShowImageInput] = useState(false);
 
   // Fetch attributes from Firestore (for position attribute)
   const { data: positionData } = useDoc(useMemoFirebase(() => firestore ? doc(firestore, 'productAttributes', 'position') : null, [firestore]));
@@ -163,6 +165,7 @@ export function AddProductDialog({ open, onOpenChange, editMode = false, product
         forSale: productToEdit.forSale !== false,
         attributes: productToEdit.attributes || [],
       });
+      setImageUrl(productToEdit.imageUrl || productToEdit.image || '');
     } else if (open && !editMode) {
       // Reset to empty form for add mode
       form.reset({
@@ -183,8 +186,63 @@ export function AddProductDialog({ open, onOpenChange, editMode = false, product
         weightUnit: 'g',
         forSale: true,
       });
+      setImageUrl('');
     }
   }, [open, editMode, productToEdit, form]);
+
+  const convertGsToHttps = (url: string): string => {
+    if (!url) return '';
+    
+    const trimmedUrl = url.trim();
+    if (!trimmedUrl) return '';
+    
+    // If it's already a full HTTPS URL with firebasestorage.googleapis.com, return as is
+    if (trimmedUrl.startsWith('https://firebasestorage.googleapis.com/')) {
+      return trimmedUrl;
+    }
+    
+    // If it's the new direct storage URL format (https://storage.googleapis.com)
+    if (trimmedUrl.startsWith('https://storage.googleapis.com/')) {
+      return trimmedUrl;
+    }
+    
+    // Convert gs:// URL to HTTPS URL
+    if (trimmedUrl.startsWith('gs://')) {
+      const gsPattern = /^gs:\/\/([^\/]+)\/(.+)$/;
+      const match = trimmedUrl.match(gsPattern);
+      
+      if (match) {
+        const bucket = match[1];
+        const filePath = match[2];
+        // Encode each path segment separately to handle spaces and special chars
+        const pathSegments = filePath.split('/').map(segment => encodeURIComponent(segment));
+        const encodedPath = pathSegments.join('%2F');
+        return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedPath}?alt=media`;
+      }
+    }
+    
+    // If it looks like a partial path, try to fix it
+    if (trimmedUrl.includes('ebasestorage.app/') || trimmedUrl.includes('firebasestorage.app/')) {
+      const pathMatch = trimmedUrl.match(/(?:ebasestorage|firebasestorage)\.app\/(.+)$/);
+      if (pathMatch) {
+        const filePath = pathMatch[1];
+        const bucket = 'studio-5302783866-e8cbe.firebasestorage.app';
+        const pathSegments = filePath.split('/').map(segment => encodeURIComponent(segment));
+        const encodedPath = pathSegments.join('%2F');
+        return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedPath}?alt=media`;
+      }
+    }
+    
+    // If it's just a filename or path, construct full URL with default bucket
+    if (!trimmedUrl.includes('://') && !trimmedUrl.includes('firebasestorage')) {
+      const bucket = 'studio-5302783866-e8cbe.firebasestorage.app';
+      const pathSegments = trimmedUrl.split('/').map(segment => encodeURIComponent(segment));
+      const encodedPath = pathSegments.join('%2F');
+      return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedPath}?alt=media`;
+    }
+    
+    return trimmedUrl;
+  };
 
   async function onSubmit(values: AddProductFormValues) {
     console.log('=== FORM SUBMIT STARTED ===');
@@ -229,6 +287,13 @@ export function AddProductDialog({ open, onOpenChange, editMode = false, product
       cleanData.maxInventory = values.maxInventory || 0;
       cleanData.weight = values.weight || 0;
       cleanData.weightUnit = values.weightUnit || 'g';
+
+      // Add image URL if provided
+      if (imageUrl && imageUrl.trim()) {
+        const finalImageUrl = convertGsToHttps(imageUrl.trim());
+        cleanData.imageUrl = finalImageUrl;
+        cleanData.image = finalImageUrl; // For compatibility
+      }
 
       // Only add attributes if there are valid ones
       if (values.attributes && values.attributes.length > 0) {
@@ -432,14 +497,55 @@ export function AddProductDialog({ open, onOpenChange, editMode = false, product
                                 </div>
                             </div>
                             <div className="col-span-1">
-                                <FormLabel>Add image</FormLabel>
-                                <div className="mt-2 flex justify-center items-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/50">
+                                <FormLabel>Product Image</FormLabel>
+                                {imageUrl ? (
+                                  <div className="mt-2 relative">
+                                    <img 
+                                      src={convertGsToHttps(imageUrl)} 
+                                      alt="Product preview"
+                                      className="w-full h-40 object-cover rounded-lg border-2 border-gray-200"
+                                      onError={(e) => {
+                                        (e.target as HTMLImageElement).src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="100" height="100"%3E%3Crect fill="%23f0f0f0" width="100" height="100"/%3E%3Ctext x="50%25" y="50%25" text-anchor="middle" dy=".3em" fill="%23999"%3ENo Image%3C/text%3E%3C/svg%3E';
+                                      }}
+                                    />
+                                    <Button
+                                      type="button"
+                                      variant="destructive"
+                                      size="sm"
+                                      className="absolute top-2 right-2"
+                                      onClick={() => setImageUrl('')}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div 
+                                    className="mt-2 flex justify-center items-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/50"
+                                    onClick={() => setShowImageInput(!showImageInput)}
+                                  >
                                     <div className="text-center">
-                                        <ImagePlus className="mx-auto h-12 w-12 text-muted-foreground" />
-                                        <p className="mt-2 text-sm text-muted-foreground">Add image</p>
-                                        <p className="text-xs text-muted-foreground">Up to 2 MB per image</p>
+                                      <ImagePlus className="mx-auto h-12 w-12 text-muted-foreground" />
+                                      <p className="mt-2 text-sm text-muted-foreground">Click to add image</p>
+                                      <p className="text-xs text-muted-foreground">Firebase Storage URL</p>
                                     </div>
-                                </div>
+                                  </div>
+                                )}
+                                {(showImageInput || imageUrl) && (
+                                  <div className="mt-2 space-y-2">
+                                    <Input
+                                      type="text"
+                                      placeholder="Enter filename or full URL..."
+                                      value={imageUrl}
+                                      onChange={(e) => setImageUrl(e.target.value)}
+                                      className="font-mono text-xs"
+                                    />
+                                    <div className="text-xs space-y-1">
+                                      <p className="text-muted-foreground">Examples:</p>
+                                      <p className="text-muted-foreground">• <code className="bg-muted px-1">Body-Wash.jpg</code></p>
+                                      <p className="text-muted-foreground">• <code className="bg-muted px-1">gs://bucket/file.jpg</code></p>
+                                    </div>
+                                  </div>
+                                )}
                             </div>
                         </div>
 
